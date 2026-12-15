@@ -25,23 +25,23 @@ if [[ "$ENVIRONMENT" == "prod" && "$GIT_REF" != "refs/heads/main" ]]; then
 fi
 
 # "resource-group/" and "resource-group" mean the same thing.
-directory="${DIRECTORY%/}"
+folder="${DIRECTORY%/}"
 
-if [[ "$directory" == "." ]]; then
+if [[ "$folder" == "." ]]; then
   target="$ENVIRONMENT"
 else
   # Only lowercase names separated by single slashes: no "..", spaces, absolute
   # paths or shell characters.
-  if [[ ! "$directory" =~ ^[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$ ]]; then
+  if [[ ! "$folder" =~ ^[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$ ]]; then
     fail "Directory must look like resource-group or network/vnet, or . for the whole environment."
   fi
   # The environment comes only from its own dropdown, so the two can't disagree.
-  case "$directory" in
+  case "$folder" in
     dev | dev/* | prod | prod/*)
       fail "Leave the environment out of the directory: use resource-group, not dev/resource-group."
       ;;
   esac
-  target="$ENVIRONMENT/$directory"
+  target="$ENVIRONMENT/$folder"
 fi
 
 [[ -d "$target" ]] || fail "Directory $target does not exist on this branch."
