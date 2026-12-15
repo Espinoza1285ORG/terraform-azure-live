@@ -55,3 +55,13 @@ generate "provider" {
     }
   PROVIDER
 }
+
+# Azure refuses some changes while another change to the same network is still
+# running. Units run in parallel, so wait and try again instead of failing.
+errors {
+  retry "azure_network_busy" {
+    retryable_errors   = ["(?s).*AnotherOperationInProgress.*", "(?s).*RetryableError.*"]
+    max_attempts       = 5
+    sleep_interval_sec = 20
+  }
+}

@@ -12,6 +12,7 @@ The real Azure environments, built with Terragrunt from the versioned modules in
 | `_envcommon/` | One recipe per component type |
 | `dev/env.hcl` | Values that belong to dev only |
 | `dev/<unit>/` | One component with its own state file |
+| `dev/network/` | The 15 network units. The folder name picks the values from `env.hcl` |
 
 `prod/` will use the same recipes with its own `env.hcl`.
 
