@@ -1,0 +1,86 @@
+# The "Run workflow" button for infrastructure. The branch is chosen with
+# GitHub's own "Use workflow from" picker.
+#
+#   validate (no Azure access) --> plan   OR   apply
+#
+# Plan and apply live in github-reusable-workflows, pinned to a release.
+name: Deploy infrastructure
+
+run-name: "${{ inputs.operation }} ${{ inputs.environment }}: ${{ inputs.directory }} (${{ github.ref_name }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment
+        type: choice
+        options: [dev, prod]
+        default: dev
+        required: true
+      operation:
+        description: plan shows the changes; apply makes them
+        type: choice
+        options: [plan, apply]
+        default: plan
+        required: true
+      directory:
+        description: Folder inside the environment, e.g. resource-group. Use . for the whole environment
+        type: string
+        default: resource-group
+        required: true
+
+permissions:
+  contents: read
+
+# One run per environment at a time. Never cancel a running apply.
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: validate choices
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      target: ${{ steps.check.outputs.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: check
+        name: Check environment, branch and directory
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          OPERATION: ${{ inputs.operation }}
+          DIRECTORY: ${{ inputs.directory }}
+          GIT_REF: ${{ github.ref }}
+        run: |
+          target=$(.github/scripts/validate-target.sh)
+          echo "Target: $target"
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+
+  plan:
+    needs: validate
+    if: inputs.operation == 'plan'
+    permissions:
+      contents: read
+      id-token: write # request the OIDC token for the Azure login
+    uses: Espinoza1285ORG/github-reusable-workflows/.github/workflows/terragrunt-plan.yml@v0.1.0
+    with:
+      environment: ${{ inputs.environment }}
+      working-directory: ${{ needs.validate.outputs.target }}
+    secrets: inherit # lets the job read its environment's AZURE_* IDs
+
+  apply:
+    needs: validate
+    if: inputs.operation == 'apply'
+    permissions:
+      contents: read
+      id-token: write
+    uses: Espinoza1285ORG/github-reusable-workflows/.github/workflows/terragrunt-apply.yml@v0.1.0
+    with:
+      environment: ${{ inputs.environment }}
+      working-directory: ${{ needs.validate.outputs.target }}
+    secrets: inherit
