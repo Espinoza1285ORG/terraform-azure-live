@@ -1,0 +1,96 @@
+# Checks every pull request and every push to main. Needs no Azure access.
+# Branch protection should require the single check "ci-passed".
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scripts:
+    name: scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test the deploy input checks
+        run: .github/scripts/test-validate-target.sh
+
+      - name: shellcheck
+        run: shellcheck .github/scripts/*.sh bootstrap/*.sh
+
+  workflows:
+    name: workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      # Change these two together: the checksum belongs to this exact version.
+      ACTIONLINT_VERSION: "1.7.12"
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install actionlint and verify its checksum
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+
+      - name: actionlint
+        run: '"$RUNNER_TEMP/actionlint" -color'
+
+  terragrunt:
+    name: terragrunt format
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      TERRAGRUNT_VERSION: v1.2.4
+      TERRAGRUNT_SHA256: 333353b0cf5de257062f8794028f6dafe3c321782776b3ae8462954afa740bf7
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Terragrunt and verify its checksum
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/terragrunt" "https://github.com/gruntwork-io/terragrunt/releases/download/${TERRAGRUNT_VERSION}/terragrunt_linux_amd64"
+          echo "${TERRAGRUNT_SHA256}  $RUNNER_TEMP/terragrunt" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/terragrunt"
+
+      - name: terragrunt hcl fmt --check
+        run: '"$RUNNER_TEMP/terragrunt" hcl fmt --check --diff'
+
+  # Runs even when a job failed or was skipped, so it can report the failure.
+  ci-passed:
+    name: ci-passed
+    if: always()
+    needs: [scripts, workflows, terragrunt]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check that every job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          for r in $RESULTS; do
+            if [ "$r" != "success" ]; then
+              echo "::error::At least one CI job did not succeed ($r)."
+              exit 1
+            fi
+          done
