@@ -17,19 +17,24 @@ The real Azure environments, built with Terragrunt from the versioned modules in
 
 ## Deploying
 
-Azure resources are created only by GitHub Actions, never from a laptop:
-**Actions > Deploy infrastructure > Run workflow**.
+Azure resources are created only by GitHub Actions, never from a laptop. In the
+**Actions** tab there are two workflows, each with its own **Run workflow** button:
+
+| Workflow | Does |
+|---|---|
+| **Terragrunt plan** | Shows the changes |
+| **Terragrunt apply** | Makes the changes |
 
 | Choice | Meaning |
 |---|---|
 | Use workflow from | Branch to run. Any branch for dev, `main` only for prod |
 | Environment | `dev` or `prod` |
-| Operation | `plan` shows the changes, `apply` makes them |
 | Directory | Folder inside the environment, e.g. `resource-group`, or `.` for all of it |
 
-Run `plan` and read it before running `apply`: apply makes a fresh plan and
-carries it out without stopping for confirmation. Invalid choices are rejected
-by `.github/scripts/validate-target.sh` before anything signs in to Azure.
+Run plan and read it before running apply: apply makes a fresh plan and carries
+it out without stopping for confirmation. Both call
+[github-reusable-workflows](https://github.com/Espinoza1285ORG/github-reusable-workflows),
+which rejects invalid choices before anything signs in to Azure.
 
 ## Bootstrap (one time, by hand)
 
