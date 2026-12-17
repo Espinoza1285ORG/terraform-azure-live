@@ -1,0 +1,41 @@
+# DELETES resources in Azure. Type the exact target, e.g. dev/acr, to confirm.
+name: Terragrunt destroy
+run-name: destroy ${{ inputs.environment }}/${{ inputs.directory }} from ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment (prod only runs from main)
+        type: choice
+        options: [dev, prod]
+        default: dev
+        required: true
+      directory:
+        description: Folder inside the environment, e.g. resource-group, or . for all of it
+        type: string
+        required: true
+      confirmation:
+        description: Type the exact target to confirm, e.g. dev/acr (or dev for all of dev)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+# Plan, apply and destroy take turns in each environment. A running one is never cancelled.
+concurrency:
+  group: terragrunt-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  destroy:
+    permissions:
+      contents: read
+      id-token: write # Azure login with OIDC
+    uses: Espinoza1285ORG/github-reusable-workflows/.github/workflows/terragrunt-destroy.yml@v0.3.0
+    with:
+      environment: ${{ inputs.environment }}
+      directory: ${{ inputs.directory }}
+      confirmation: ${{ inputs.confirmation }}
+    secrets: inherit

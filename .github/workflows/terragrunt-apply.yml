@@ -1,6 +1,6 @@
 # MAKES changes in Azure. Run "Terragrunt plan" and read it first.
 name: Terragrunt apply
-run-name: apply ${{ inputs.environment }}/${{ inputs.directory }} from ${{ github.ref_name }}
+run-name: apply ${{ inputs.environment }}/${{ inputs.directory }} from ${{ github.ref_name }}${{ inputs.deploy_aks && ' (with AKS)' || '' }}
 
 on:
   workflow_dispatch:
@@ -16,11 +16,15 @@ on:
         type: string
         default: resource-group
         required: true
+      deploy_aks:
+        description: Deploy AKS (billed every hour it exists; destroy it when done)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
-# Plan and apply take turns in each environment. A running apply is never cancelled.
+# Plan, apply and destroy take turns in each environment. A running one is never cancelled.
 concurrency:
   group: terragrunt-${{ inputs.environment }}
   cancel-in-progress: false
@@ -30,8 +34,9 @@ jobs:
     permissions:
       contents: read
       id-token: write # Azure login with OIDC
-    uses: Espinoza1285ORG/github-reusable-workflows/.github/workflows/terragrunt-apply.yml@v0.2.0
+    uses: Espinoza1285ORG/github-reusable-workflows/.github/workflows/terragrunt-apply.yml@v0.3.0
     with:
       environment: ${{ inputs.environment }}
       directory: ${{ inputs.directory }}
+      deploy-aks: ${{ inputs.deploy_aks }}
     secrets: inherit

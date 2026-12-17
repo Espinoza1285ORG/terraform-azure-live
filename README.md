@@ -15,6 +15,8 @@ The real Azure environments, built with Terragrunt from the versioned modules in
 | `dev/network/` | The 15 network units. The folder name picks the values from `env.hcl` |
 | `dev/identities/` | AKS identities, with no passwords |
 | `dev/role-assignments/` | The roles those identities get, each on the smallest scope that works |
+| `dev/acr/` | Container registry and the AcrPull role on it, kept together so they are created and destroyed together |
+| `dev/aks/` | AKS cluster. Only created when **Deploy AKS** is ticked |
 
 `prod/` will use the same recipes with its own `env.hcl`.
 
@@ -27,12 +29,18 @@ Azure resources are created only by GitHub Actions, never from a laptop. In the
 |---|---|
 | **Terragrunt plan** | Shows the changes |
 | **Terragrunt apply** | Makes the changes |
+| **Terragrunt destroy** | Deletes the chosen target, after you type it exactly, e.g. `dev/acr` |
 
 | Choice | Meaning |
 |---|---|
 | Use workflow from | Branch to run. Any branch for dev, `main` only for prod |
 | Environment | `dev` or `prod` |
 | Directory | Folder inside the environment, e.g. `resource-group`, or `.` for all of it |
+
+**Deploy AKS** (apply only) is off by default, and apply then skips AKS. Tick
+it only when you need the cluster, and destroy `aks` when you are done:
+AKS is billed every hour it exists. The registry can be handled the same way
+with directory `acr`.
 
 Run plan and read it before running apply: apply makes a fresh plan and carries
 it out without stopping for confirmation. Both call
