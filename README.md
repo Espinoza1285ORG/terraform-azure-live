@@ -3,6 +3,8 @@
 The real Azure environments, built with Terragrunt from the versioned modules in
 [terraform-azure-modules](https://github.com/Espinoza1285ORG/terraform-azure-modules).
 
+See [docs/architecture.md](docs/architecture.md) for how the resources fit together.
+
 ## Layout
 
 | Path | Purpose |
