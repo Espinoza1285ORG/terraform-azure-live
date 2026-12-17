@@ -39,6 +39,46 @@ it out without stopping for confirmation. Both call
 [github-reusable-workflows](https://github.com/Espinoza1285ORG/github-reusable-workflows),
 which rejects invalid choices before anything signs in to Azure.
 
+## Governance
+
+Every change reaches `main` through a reviewed pull request.
+
+| Control | How |
+|---|---|
+| No direct pushes to `main` | Ruleset on `main`: changes only through pull requests |
+| At least one approval | Ruleset: 1 approval, from a code owner. Authors can't approve their own pull request |
+| Required CI checks | Ruleset: the `ci / lint` check must pass on the latest commit |
+| No force pushes or deletion of `main` | Ruleset: both blocked |
+| Code owners | [`.github/CODEOWNERS`](.github/CODEOWNERS): `@espinoza1285` and `@Jlopez0114` review each other's changes |
+| One merge strategy | Squash merge only, so each pull request is one commit on `main` |
+| Tidy branches | Branches are deleted automatically after merging |
+| Production deployments | The `prod` environment accepts only `main` |
+| Manual approval for production | `prod` needs a required reviewer to approve each run, and admins can't bypass it |
+
+Environment secrets hold the Azure IDs. Each workflow job can read only the
+secrets of the environment it runs in, and only after any approval.
+
+### Restrictions of the GitHub Free plan
+
+The organization uses GitHub Free. Everything above works because the
+repositories are **public**. On GitHub Free, these features are not available
+for private repositories:
+
+- Branch protection, rulesets and code owners
+- Environments, environment secrets and deployment branches
+- Required reviewers on environments
+
+Making this repository private would remove every control in this section.
+The upgrade needed would be GitHub Team, or GitHub Pro for a personal account.
+A public repository is safe here because it contains no secrets: the Azure IDs
+are environment secrets, and sign-in uses OIDC with no client secret.
+
+Other limits:
+
+- Nobody can approve their own pull request, so the approval rule needs at
+  least two people with write access.
+- An environment can have at most six required reviewers.
+
 ## Bootstrap (one time, by hand)
 
 The pipeline can't create the storage it keeps its state in, or the identity it
