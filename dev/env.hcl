@@ -99,6 +99,7 @@ locals {
     sku_tier           = "Free"              # no uptime SLA, fine for dev
     node_vm_size       = "Standard_D2als_v7" # 2 vCPU, 4 GB; quota allows 10 vCPUs
     node_min_count     = 1
-    node_max_count     = 1 # no scaling up: caps the cost
+    node_max_count     = 1  # no scaling up: caps the cost
+    zones              = [] # one machine: zones would add nothing
   }
 }
