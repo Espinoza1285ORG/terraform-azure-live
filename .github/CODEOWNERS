@@ -1,0 +1,17 @@
+# Code owners are asked to review every pull request that changes the files
+# they own. One owner's approval is enough, and nobody can approve their own
+# pull request, so each owner reviews the other's work.
+#
+# Every owner needs write access to this repository. Later lines win when
+# several patterns match a file.
+
+# Everything in the repository.
+*                       @espinoza1285 @Jlopez0114
+
+# Called out separately because these decide what runs in Azure and with what
+# access. Keep the same owners unless the team grows.
+/.github/               @espinoza1285 @Jlopez0114
+/root.hcl               @espinoza1285 @Jlopez0114
+/common.hcl             @espinoza1285 @Jlopez0114
+/prod/                  @espinoza1285 @Jlopez0114
+/bootstrap/             @espinoza1285 @Jlopez0114
