@@ -12,4 +12,4 @@ permissions:
 
 jobs:
   ci:
-    uses: Espinoza1285ORG/github-reusable-workflows/.github/workflows/lint.yml@v0.2.0
+    uses: Espinoza1285ORG/github-reusable-workflows/.github/workflows/lint.yml@v0.3.0

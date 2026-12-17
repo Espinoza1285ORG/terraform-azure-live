@@ -73,11 +73,32 @@ locals {
       scope       = "network/route-table"
       description = "AKS reads and updates the route table attached to its subnet."
     }
+    # In acr/ so that destroying or re-creating the registry does the same to
+    # the role that applies to it.
+    kubelet-acr-pull = {
+      identity    = "aks-kubelet"
+      role        = "AcrPull"
+      scope       = "acr/registry"
+      description = "AKS machines download images from this registry, and nothing more."
+    }
     aks-identity-operator-kubelet = {
       identity    = "aks-control-plane"
       role        = "Managed Identity Operator"
       scope       = "identities/aks-kubelet"
       description = "AKS assigns the kubelet identity to the cluster's machines."
     }
+  }
+
+  # Container registry. Basic: about $5/month, billed per day while it exists.
+  acr_sku = "Basic"
+
+  # AKS is only created when "Deploy AKS" is ticked (see _envcommon/aks.hcl).
+  # Billed every hour it exists, so destroy it when done.
+  aks = {
+    kubernetes_version = "1.36"              # minor version; AKS applies patches
+    sku_tier           = "Free"              # no uptime SLA, fine for dev
+    node_vm_size       = "Standard_D2als_v7" # 2 vCPU, 4 GB; quota allows 10 vCPUs
+    node_min_count     = 1
+    node_max_count     = 1 # no scaling up: caps the cost
   }
 }
