@@ -53,4 +53,31 @@ locals {
     local-vnet = { cidr = local.vnet_cidr, next_hop = "VnetLocal" }
     block-prod = { cidr = local.other_env_cidrs.prod, next_hop = "None" } # dropped
   }
+
+  # Identities with no password. AKS uses two: the control plane manages the
+  # cluster's Azure resources, the kubelet identity is used by the machines.
+  identities = ["aks-control-plane", "aks-kubelet"]
+
+  # Who gets which role on what. "scope" is the unit whose resource the role
+  # applies to. Each is the smallest scope that works.
+  role_assignments = {
+    aks-network-contributor-subnet = {
+      identity    = "aks-control-plane"
+      role        = "Network Contributor"
+      scope       = "network/subnets/aks"
+      description = "AKS manages load balancer IPs and node networking in its subnet."
+    }
+    aks-network-contributor-route-table = {
+      identity    = "aks-control-plane"
+      role        = "Network Contributor"
+      scope       = "network/route-table"
+      description = "AKS reads and updates the route table attached to its subnet."
+    }
+    aks-identity-operator-kubelet = {
+      identity    = "aks-control-plane"
+      role        = "Managed Identity Operator"
+      scope       = "identities/aks-kubelet"
+      description = "AKS assigns the kubelet identity to the cluster's machines."
+    }
+  }
 }
