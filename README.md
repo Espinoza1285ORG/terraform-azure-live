@@ -18,7 +18,11 @@ The real Azure environments, built with Terragrunt from the versioned modules in
 | `dev/acr/` | Container registry and the AcrPull role on it, kept together so they are created and destroyed together |
 | `dev/aks/` | AKS cluster. Only created when **Deploy AKS** is ticked |
 
-`prod/` will use the same recipes with its own `env.hcl`.
+`prod/` has the same units and recipes, with its own `env.hcl`: VNet
+`10.20.0.0/16`, a route that drops traffic to dev, and AKS with 2 to 3 machines
+in zones 2 and 3 on the Standard tier. Prod is defined in code and planned, but
+only created when needed. It runs only from `main`, and every run waits for a
+required reviewer.
 
 ## Deploying
 

@@ -97,6 +97,7 @@ inputs = {
   node_vm_size   = local.env.aks.node_vm_size
   node_min_count = local.env.aks.node_min_count
   node_max_count = local.env.aks.node_max_count
+  zones          = local.env.aks.zones
 
   # The module adds managed_by = "terraform" itself.
   tags = {
