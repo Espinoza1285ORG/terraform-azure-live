@@ -13,6 +13,8 @@ The real Azure environments, built with Terragrunt from the versioned modules in
 | `dev/env.hcl` | Values that belong to dev only |
 | `dev/<unit>/` | One component with its own state file |
 | `dev/network/` | The 15 network units. The folder name picks the values from `env.hcl` |
+| `dev/identities/` | AKS identities, with no passwords |
+| `dev/role-assignments/` | The roles those identities get, each on the smallest scope that works |
 
 `prod/` will use the same recipes with its own `env.hcl`.
 
