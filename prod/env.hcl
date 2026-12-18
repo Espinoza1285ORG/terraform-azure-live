@@ -57,7 +57,14 @@ locals {
 
   # Identities with no password. AKS uses two: the control plane manages the
   # cluster's Azure resources, the kubelet identity is used by the machines.
-  identities = ["aks-control-plane", "aks-kubelet"]
+  identities = ["aks-control-plane", "aks-kubelet", "app-deployer"]
+
+  # Identities that a GitHub repo may sign in as (OIDC, no password): only that
+  # repo's jobs running in the named GitHub environment.
+  # app-deployer: python-demo-app's pipeline pushes images and deploys the app.
+  github_trust = {
+    app-deployer = { repo = "python-demo-app", environment = "prod" }
+  }
 
   # Who gets which role on what. "scope" is the unit whose resource the role
   # applies to. Each is the smallest scope that works.
@@ -82,11 +89,55 @@ locals {
       scope       = "acr/registry"
       description = "AKS machines download images from this registry, and nothing more."
     }
+    # python-demo-app's pipeline: push images to this environment's registry.
+    app-deployer-acr-push = {
+      identity    = "app-deployer"
+      role        = "AcrPush"
+      scope       = "acr/registry"
+      description = "The app pipeline pushes images to this registry."
+    }
+    # Promotion: copy the tested image from the dev registry, no rebuild.
+    # Uses _envcommon/role-assignment-external.hcl: prod's pipeline can't read
+    # dev's state, so the target is a resource ID. The dev registry must exist.
+    app-deployer-acr-pull-dev = {
+      identity    = "app-deployer"
+      role        = "AcrPull"
+      scope_id    = "/subscriptions/{subscription_id}/resourceGroups/rg-espinoza-dev-eus2/providers/Microsoft.ContainerRegistry/registries/acrespinozadeveus2"
+      description = "The prod app pipeline copies tested images from the dev registry."
+    }
+    # Inside AKS: only the app's namespace, and only while AKS exists.
+    app-deployer-namespace-user = {
+      identity     = "app-deployer"
+      role         = "Azure Kubernetes Service Namespace User"
+      scope        = "app-namespace/namespace"
+      requires_aks = true
+      description  = "The app pipeline gets credentials for its own namespace only."
+    }
+    app-deployer-rbac-writer = {
+      identity     = "app-deployer"
+      role         = "Azure Kubernetes Service RBAC Writer"
+      scope        = "app-namespace/namespace"
+      requires_aks = true
+      description  = "The app pipeline creates and updates the app's objects in its namespace only."
+    }
     aks-identity-operator-kubelet = {
       identity    = "aks-control-plane"
       role        = "Managed Identity Operator"
       scope       = "identities/aks-kubelet"
       description = "AKS assigns the kubelet identity to the cluster's machines."
+    }
+  }
+
+  # The app's AKS managed namespace (created only with "Deploy AKS"). The
+  # quota caps all the app's pods together, including the extra pod during a
+  # rolling update.
+  app_namespace = {
+    name = "python-demo-app"
+    resource_quota = {
+      cpu_request    = "500m"
+      cpu_limit      = "1"
+      memory_request = "512Mi"
+      memory_limit   = "1Gi"
     }
   }
 
