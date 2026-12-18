@@ -71,6 +71,10 @@ flowchart TB
 | **ACR** `acrespinoza<env>eus2` | Private Docker image registry, Basic tier | Stores the app's images. No admin account and no anonymous pulls: access only through identities and roles | AKS machines, app pipeline | Resource group |
 | **Role** AcrPull on the ACR | Permission for the kubelet identity | Lets AKS download images, and nothing more. This is how AKS pulls **without registry admin credentials** | | Kubelet identity, ACR |
 | **AKS** `aks-espinoza-<env>-eus2` | Managed Kubernetes | Runs the app's containers | Load balancer, ACR, Entra ID | Subnet, both identities, all four roles |
+| **Identity** `id-app-deployer-espinoza-<env>-eus2` | Identity for python-demo-app's pipeline, no password | Pushes images and deploys the app. Only python-demo-app jobs in the matching GitHub environment can sign in as it (federated credential) | GitHub Actions (OIDC), ACR, AKS | Resource group |
+| **Role** AcrPush on the registry (prod also AcrPull on the dev registry) | Permission for `app-deployer` | Push images; prod copies tested images from dev without rebuilding | | ACR, identity |
+| **Managed namespace** `python-demo-app` | Kubernetes namespace created as an Azure resource, only with Deploy AKS | Where the app runs. Restricted Pod Security, CPU/memory quota. Lets the pipeline deploy without cluster-wide rights | AKS | AKS |
+| **Roles** AKS Namespace User + AKS RBAC Writer on the namespace | Permission for `app-deployer`, only with Deploy AKS | Sign in to and deploy into that one namespace, nothing else in the cluster | | Namespace, identity |
 
 ### AKS settings that matter
 
@@ -153,10 +157,11 @@ List prices in eastus2:
 
 ## 7. Planned changes
 
-- **App pipeline (Sections 9 and 10):** the pipeline identities may now assign
-  AcrPush, AKS Namespace User and AKS RBAC Writer. Next: an `app-deployer`
-  identity per environment that python-demo-app signs in as, with push rights on
-  its own registry and deploy rights on one AKS managed namespace only.
+- **App pipeline (Sections 9 and 10):** an `app-deployer` identity per
+  environment, trusted only by python-demo-app's matching GitHub environment.
+  It has AcrPush on its own registry (prod also AcrPull on the dev registry, to
+  promote images) and, while AKS exists, AKS Namespace User and AKS RBAC Writer
+  on the `python-demo-app` managed namespace only.
 - **Private endpoints:** the subnet module doesn't yet let NSGs apply to private
   endpoints (`private_endpoint_network_policies`). A module update is needed
   before adding one.

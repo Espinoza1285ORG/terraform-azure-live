@@ -15,16 +15,19 @@ See [docs/architecture.md](docs/architecture.md) for how the resources fit toget
 | `dev/env.hcl` | Values that belong to dev only |
 | `dev/<unit>/` | One component with its own state file |
 | `dev/network/` | The 15 network units. The folder name picks the values from `env.hcl` |
-| `dev/identities/` | AKS identities, with no passwords |
+| `dev/identities/` | Identities with no passwords: two for AKS, and `app-deployer`, which only python-demo-app's `dev` GitHub environment can sign in as (OIDC) |
 | `dev/role-assignments/` | The roles those identities get, each on the smallest scope that works |
-| `dev/acr/` | Container registry and the AcrPull role on it, kept together so they are created and destroyed together |
+| `dev/acr/` | Container registry and the roles on it (AKS AcrPull, app pipeline AcrPush), kept together so they are created and destroyed together |
 | `dev/aks/` | AKS cluster. Only created when **Deploy AKS** is ticked |
+| `dev/app-namespace/` | The app's AKS managed namespace, and the app pipeline's two roles on it (sign in, deploy). Only created when **Deploy AKS** is ticked |
 
 `prod/` has the same units and recipes, with its own `env.hcl`: VNet
 `10.20.0.0/16`, a route that drops traffic to dev, and AKS with 2 to 3 machines
 in zones 2 and 3 on the Standard tier. Prod is defined in code and planned, but
 only created when needed. It runs only from `main`, and every run waits for a
-required reviewer.
+required reviewer. Prod's `app-deployer` also gets AcrPull on the **dev**
+registry (`acr/app-deployer-acr-pull-dev`), so it can promote tested images; the
+dev registry must exist first.
 
 ## Deploying
 
@@ -45,8 +48,9 @@ Azure resources are created only by GitHub Actions, never from a laptop. In the
 
 **Deploy AKS** (apply only) is off by default, and apply then skips AKS. Tick
 it only when you need the cluster, and destroy `aks` when you are done:
-AKS is billed every hour it exists. The registry can be handled the same way
-with directory `acr`.
+AKS is billed every hour it exists. Destroy `app-namespace` together with it
+(directory `.` with Deploy AKS, or `app-namespace` then `aks`). The registry
+can be handled the same way with directory `acr`.
 
 Run plan and read it before running apply: apply makes a fresh plan and carries
 it out without stopping for confirmation. Both call

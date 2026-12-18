@@ -9,6 +9,17 @@ locals {
   assignment = local.env.role_assignments[local.key]
 }
 
+# Assignments on something inside AKS (requires_aks = true in env.hcl) can only
+# exist while AKS does, so they follow the same "Deploy AKS" switch.
+feature "deploy_aks" {
+  default = false
+}
+
+exclude {
+  if      = try(local.assignment.requires_aks, false) && !feature.deploy_aks.value
+  actions = ["apply"]
+}
+
 terraform {
   source = "${local.common.modules_source}//modules/role-assignment?ref=${local.common.modules_version}"
 }

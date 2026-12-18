@@ -9,6 +9,16 @@ locals {
   key = basename(get_terragrunt_dir())
   # Stops with a clear error if the folder is not listed in env.hcl.
   checked_key = contains(local.env.identities, local.key) ? local.key : file("ERROR: add ${local.key} to identities in env.hcl")
+
+  # Optional: let a GitHub repo's jobs in one GitHub environment sign in as this
+  # identity (env.hcl's github_trust). The subject must match the token exactly.
+  trust = lookup(local.env.github_trust, local.key, null)
+  federated_credentials = local.trust == null ? {} : {
+    "github-${local.trust.repo}-${local.trust.environment}" = {
+      issuer  = local.common.github_oidc_issuer
+      subject = "${local.common.github_subject_prefixes[local.trust.repo]}:environment:${local.trust.environment}"
+    }
+  }
 }
 
 terraform {
@@ -27,9 +37,10 @@ dependency "resource_group" {
 }
 
 inputs = {
-  name                = "id-${local.checked_key}-${local.common.project}-${local.env.environment}-${local.common.location_short}"
-  resource_group_name = dependency.resource_group.outputs.name
-  location            = dependency.resource_group.outputs.location
+  name                  = "id-${local.checked_key}-${local.common.project}-${local.env.environment}-${local.common.location_short}"
+  resource_group_name   = dependency.resource_group.outputs.name
+  location              = dependency.resource_group.outputs.location
+  federated_credentials = local.federated_credentials
 
   # The module adds managed_by = "terraform" itself.
   tags = {
