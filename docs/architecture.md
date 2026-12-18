@@ -111,9 +111,10 @@ sequenceDiagram
 ```
 
 The dev and prod pipeline identities each have Contributor on the subscription,
-access only to their own state container, and permission to assign only Network
-Contributor, AcrPull and Managed Identity Operator. Prod runs only from `main`
-and needs a reviewer's approval.
+access only to their own state container, and permission to assign only six
+roles: Network Contributor, AcrPull and Managed Identity Operator (for AKS), and
+AcrPush, AKS Namespace User and AKS RBAC Writer (for the app pipeline). Prod runs
+only from `main` and needs a reviewer's approval.
 
 ## 5. Build order
 
@@ -152,9 +153,10 @@ List prices in eastus2:
 
 ## 7. Planned changes
 
-- **App pipeline (Sections 8 to 10):** pushing images needs **AcrPush** on the
-  registry. The pipeline identities can't assign that role yet; adding it means
-  updating their role-assignment condition in `bootstrap/oidc-setup.sh`.
+- **App pipeline (Sections 9 and 10):** the pipeline identities may now assign
+  AcrPush, AKS Namespace User and AKS RBAC Writer. Next: an `app-deployer`
+  identity per environment that python-demo-app signs in as, with push rights on
+  its own registry and deploy rights on one AKS managed namespace only.
 - **Private endpoints:** the subnet module doesn't yet let NSGs apply to private
   endpoints (`private_endpoint_network_policies`). A module update is needed
   before adding one.

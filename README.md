@@ -108,7 +108,7 @@ signs in with. A person sets these up once:
 |---|---|
 | Federated credential | Only jobs of this repo in its own GitHub environment |
 | Contributor | Subscription |
-| Role Based Access Control Administrator | Subscription, limited by a condition to assigning Network Contributor, AcrPull and Managed Identity Operator |
+| Role Based Access Control Administrator | Subscription, limited by a condition to assigning Network Contributor, AcrPull, Managed Identity Operator (for AKS), and AcrPush, AKS Namespace User, AKS RBAC Writer (for the app pipeline) |
 | Storage Blob Data Contributor | Its own state container only |
 
 GitHub environments `dev` and `prod` hold `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`

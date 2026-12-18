@@ -13,7 +13,8 @@
 #   - Contributor on the subscription (create resources; can't grant access or
 #     remove locks)
 #   - Role Based Access Control Administrator on the subscription, limited by a
-#     condition to the roles in ASSIGNABLE_ROLES
+#     condition to the roles in ASSIGNABLE_ROLES (re-running updates the condition
+#     when that list changes)
 #   - Storage Blob Data Contributor on that environment's state container only
 #   - the AZURE_* secrets in the GitHub environment
 set -euo pipefail
@@ -23,8 +24,18 @@ GITHUB_REPO="Espinoza1285ORG/terraform-azure-live"
 STATE_RESOURCE_GROUP="rg-tfstate-eus2"
 STATE_ACCOUNT="sttfstate7quzmeus2"
 ENVIRONMENTS=(dev prod)
-# The only roles the pipeline may hand out: the three that AKS needs.
-ASSIGNABLE_ROLES=("Network Contributor" "AcrPull" "Managed Identity Operator")
+# The only roles the pipeline may hand out:
+#   - AKS needs: Network Contributor, AcrPull, Managed Identity Operator
+#   - the python-demo-app pipeline needs: AcrPush (push images), and on the app's
+#     managed namespace only: AKS Namespace User (sign in) + AKS RBAC Writer (deploy)
+ASSIGNABLE_ROLES=(
+  "Network Contributor"
+  "AcrPull"
+  "Managed Identity Operator"
+  "AcrPush"
+  "Azure Kubernetes Service Namespace User"
+  "Azure Kubernetes Service RBAC Writer"
+)
 ISSUER="https://token.actions.githubusercontent.com"
 AUDIENCE="api://AzureADTokenExchange"
 
@@ -49,6 +60,9 @@ retry() {
 }
 
 # --- Checks (read-only) ---------------------------------------------------------
+for tool in az gh jq; do
+  command -v "$tool" >/dev/null || die "$tool is not installed."
+done
 SUBSCRIPTION_ID=$(az account show --subscription "$SUBSCRIPTION_NAME" --query id -o tsv)
 TENANT_ID=$(az account show --subscription "$SUBSCRIPTION_NAME" --query tenantId -o tsv)
 [[ "$(az account show --query id -o tsv)" == "$SUBSCRIPTION_ID" ]] \
@@ -113,11 +127,19 @@ read -r -p "Type yes to continue: " answer
 
 # --- Create ---------------------------------------------------------------------
 assign() { # assign <principal-object-id> <role> <scope> [condition]
-  local oid=$1 role=$2 scope=$3 condition=${4:-} existing
-  existing=$(az role assignment list --scope "$scope" \
-    --query "[?principalId=='$oid' && roleDefinitionName=='$role' && scope=='$scope'] | length(@)" -o tsv)
-  if [[ "$existing" != "0" ]]; then
-    echo "   = $role (already assigned)"
+  local oid=$1 role=$2 scope=$3 condition=${4:-} current
+  current=$(az role assignment list --scope "$scope" \
+    --query "[?principalId=='$oid' && roleDefinitionName=='$role' && scope=='$scope'] | [0]" -o json)
+  if [[ -n "$current" && "$current" != "null" ]]; then
+    # Already assigned. If the condition (the list of allowed roles) changed,
+    # update it in place instead of creating a second assignment.
+    if [[ -n "$condition" && "$(jq -r '.condition // ""' <<<"$current")" != "$condition" ]]; then
+      retry az role assignment update --output none --role-assignment \
+        "$(jq -c --arg c "$condition" '.condition = $c | .conditionVersion = "2.0"' <<<"$current")"
+      echo "   ~ $role (allowed roles updated)"
+    else
+      echo "   = $role (already assigned)"
+    fi
     return
   fi
   local args=(--assignee-object-id "$oid" --assignee-principal-type ServicePrincipal --role "$role" --scope "$scope" --output none)
