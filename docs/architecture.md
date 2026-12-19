@@ -70,11 +70,16 @@ flowchart TB
 | **Role** Managed Identity Operator on `id-aks-kubelet` | Permission for the control plane identity | AKS must hand the kubelet identity to the machines it creates | | Both identities |
 | **ACR** `acrespinoza<env>eus2` | Private Docker image registry, Basic tier | Stores the app's images. No admin account and no anonymous pulls: access only through identities and roles | AKS machines, app pipeline | Resource group |
 | **Role** AcrPull on the ACR | Permission for the kubelet identity | Lets AKS download images, and nothing more. This is how AKS pulls **without registry admin credentials** | | Kubelet identity, ACR |
-| **AKS** `aks-espinoza-<env>-eus2` | Managed Kubernetes | Runs the app's containers | Load balancer, ACR, Entra ID | Subnet, both identities, all four roles |
+| **AKS** `aks-espinoza-<env>-eus2` | Managed Kubernetes, with a `system` node pool | Runs Kubernetes' own pods and manages the app's | Load balancer, ACR, Entra ID | Subnet, both identities, all four roles |
+| **Node pool** `apppool` | A separate group of AKS machines | Runs the app's containers | Load balancer, ACR | AKS, subnet |
 | **Identity** `id-app-deployer-espinoza-<env>-eus2` | Identity for python-demo-app's pipeline, no password | Pushes images and deploys the app. Only python-demo-app jobs in the matching GitHub environment can sign in as it (federated credential) | GitHub Actions (OIDC), ACR, AKS | Resource group |
 | **Role** AcrPush on the registry (prod also AcrPull on the dev registry) | Permission for `app-deployer` | Push images; prod copies tested images from dev without rebuilding | | ACR, identity |
 | **Managed namespace** `python-demo-app` | Kubernetes namespace created as an Azure resource, only with Deploy AKS | Where the app runs. Restricted Pod Security, CPU/memory quota. Lets the pipeline deploy without cluster-wide rights | AKS | AKS |
 | **Roles** AKS Namespace User + AKS RBAC Writer on the namespace | Permission for `app-deployer`, only with Deploy AKS | Sign in to and deploy into that one namespace, nothing else in the cluster | | Namespace, identity |
+
+The student also gets AKS RBAC Writer on dev's `python-demo-app` namespace
+(`student-rbac-writer`, only with Deploy AKS), because Azure's Owner role gives
+no access to what runs inside Kubernetes.
 
 ### AKS settings that matter
 
@@ -85,8 +90,12 @@ flowchart TB
 | Sign-in | Entra ID with Azure RBAC; local admin account off | Cluster access is managed with Azure roles, and there is no shared admin certificate |
 | Workload identity | On | Lets app pods use managed identities later, again without passwords |
 | Upgrades | Patches and node images weekly, Sunday 03:00 (UTC−8) | Security fixes without manual work |
-| Dev | 1 × `Standard_D2als_v7`, Free tier, no zones | Cheapest working cluster |
-| Prod | 2 to 3 × `Standard_D2als_v7`, Standard tier, zones 2 and 3 | Survives one zone failing, with an uptime SLA |
+| Node pools | `system` (tainted `CriticalAddonsOnly`) and `apppool`, both `Standard_D2pls_v7`, 30 GB managed disk, no autoscaler | Kubernetes' own pods and the app don't compete for the same machine, and the cost can't grow by itself |
+| CPU type | Arm64 | Low-cost spec. The app image must be built for `linux/arm64` |
+| VM size | v7, not the spec's `Standard_D2pls_v5` | v5 isn't offered to this subscription (quota 0). v7 is the same shape: 2 vCPU, 4 GB |
+| Price model | Regular, not Spot | Azure can take Spot machines back at any time, which would stop the app |
+| Dev | 1 system + 1 app machine, Free tier, no zones | Low-cost working cluster |
+| Prod | 1 system + 2 app machines, Standard tier, zones 1 and 2 | The app survives one app machine failing, with an uptime SLA |
 
 ## 4. How the pieces communicate
 
@@ -137,6 +146,8 @@ flowchart LR
     rg --> acr[acr/registry]
     acr & ids --> acrpull[acr/kubelet-acr-pull]
     subnets & ids & ra & acrpull --> aks
+    aks --> pool[aks-node-pools/apppool]
+    aks --> ns[app-namespace]
 ```
 
 Before something exists, plan uses placeholder values (`mock-rg`, all-zero IDs).
@@ -150,7 +161,7 @@ List prices in eastus2:
 |---|---|---|
 | Resource group, VNet, subnets, NSGs, routes, identities, roles | Free | Dev: yes. Prod: defined, not applied |
 | ACR Basic | About $0.17 a day | Only while working on the app; destroy it when idle |
-| AKS | About $0.08 an hour per machine, plus load balancer, public IP and disk; Standard tier adds about $0.10 an hour | Only on presentation day, then destroyed |
+| AKS | About $0.087 an hour per machine (dev has 2), plus load balancer, public IPs and disks; Standard tier adds about $0.10 an hour | Only for the presentation, then destroyed |
 | State storage | Cents per month | Always (created once by hand) |
 
 **Deploy AKS** is off by default, so an apply skips AKS unless someone ticks it.

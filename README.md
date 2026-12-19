@@ -18,12 +18,13 @@ See [docs/architecture.md](docs/architecture.md) for how the resources fit toget
 | `dev/identities/` | Identities with no passwords: two for AKS, and `app-deployer`, which only python-demo-app's `dev` GitHub environment can sign in as (OIDC) |
 | `dev/role-assignments/` | The roles those identities get, each on the smallest scope that works |
 | `dev/acr/` | Container registry and the roles on it (AKS AcrPull, app pipeline AcrPush), kept together so they are created and destroyed together |
-| `dev/aks/` | AKS cluster. Only created when **Deploy AKS** is ticked |
-| `dev/app-namespace/` | The app's AKS managed namespace, and the app pipeline's two roles on it (sign in, deploy). Only created when **Deploy AKS** is ticked |
+| `dev/aks/` | AKS cluster and its system-only node pool. Only created when **Deploy AKS** is ticked |
+| `dev/aks-node-pools/apppool/` | The node pool that runs the app. Only created when **Deploy AKS** is ticked |
+| `dev/app-namespace/` | The app's AKS managed namespace, the app pipeline's two roles on it (sign in, deploy), and the student's role to use `kubectl` there. Only created when **Deploy AKS** is ticked |
 
 `prod/` has the same units and recipes, with its own `env.hcl`: VNet
-`10.20.0.0/16`, a route that drops traffic to dev, and AKS with 2 to 3 machines
-in zones 2 and 3 on the Standard tier. Prod is defined in code and planned, but
+`10.20.0.0/16`, a route that drops traffic to dev, and AKS with 1 system
+and 2 app machines in zones 1 and 2 on the Standard tier. Prod is defined in code and planned, but
 only created when needed. It runs only from `main`, and every run waits for a
 required reviewer. Prod's `app-deployer` also gets AcrPull on the **dev**
 registry (`acr/app-deployer-acr-pull-dev`), so it can promote tested images; the
@@ -48,8 +49,8 @@ Azure resources are created only by GitHub Actions, never from a laptop. In the
 
 **Deploy AKS** (apply only) is off by default, and apply then skips AKS. Tick
 it only when you need the cluster, and destroy `aks` when you are done:
-AKS is billed every hour it exists. Destroy `app-namespace` together with it
-(directory `.` with Deploy AKS, or `app-namespace` then `aks`). The registry
+AKS is billed every hour it exists. To remove only the cluster, run destroy
+three times, in this order: `app-namespace`, `aks-node-pools`, `aks`. The registry
 can be handled the same way with directory `acr`.
 
 Run plan and read it before running apply: apply makes a fresh plan and carries
