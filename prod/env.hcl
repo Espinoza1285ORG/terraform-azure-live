@@ -135,7 +135,7 @@ locals {
     name = "python-demo-app"
     resource_quota = {
       cpu_request    = "500m"
-      cpu_limit      = "1"
+      cpu_limit      = "1000m" # one core; Azure only accepts millicores here
       memory_request = "512Mi"
       memory_limit   = "1Gi"
     }
