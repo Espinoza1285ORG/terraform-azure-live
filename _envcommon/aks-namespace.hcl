@@ -47,6 +47,7 @@ dependency "aks" {
 inputs = {
   name           = local.env.app_namespace.name
   cluster_id     = dependency.aks.outputs.id
+  location       = local.common.location # must be the cluster's region
   resource_quota = local.env.app_namespace.resource_quota
 
   # Pod Security Standards: "restricted" is the strictest built-in profile
