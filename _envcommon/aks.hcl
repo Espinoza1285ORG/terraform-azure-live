@@ -94,10 +94,14 @@ inputs = {
   kubelet_identity_client_id = dependency.kubelet_identity.outputs.client_id
   kubelet_identity_object_id = dependency.kubelet_identity.outputs.principal_id
 
-  node_vm_size   = local.env.aks.node_vm_size
-  node_min_count = local.env.aks.node_min_count
-  node_max_count = local.env.aks.node_max_count
-  zones          = local.env.aks.zones
+  # The default pool is SYSTEM-ONLY (taint CriticalAddonsOnly=true:NoSchedule):
+  # the app runs on the user pools in aks-node-pools/ (see aks-node-pool.hcl).
+  only_critical_addons_enabled = true
+
+  node_vm_size    = local.env.aks.node_vm_size
+  node_count      = local.env.aks.node_count
+  os_disk_size_gb = local.env.aks.os_disk_size_gb
+  zones           = local.env.aks.zones
 
   # The module adds managed_by = "terraform" itself.
   tags = {

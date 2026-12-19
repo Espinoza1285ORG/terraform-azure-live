@@ -110,6 +110,16 @@ locals {
       requires_aks = true
       description  = "The app pipeline creates and updates the app's objects in its namespace only."
     }
+    # A person, for the demo: lets the student run kubectl on the app's namespace
+    # (Azure's Owner role gives no access inside Kubernetes). An object ID is an
+    # identifier, not a secret.
+    student-rbac-writer = {
+      user_object_id = "03e458df-c2f0-4ddd-a2a2-3dc3c2a2ec27"
+      role           = "Azure Kubernetes Service RBAC Writer"
+      scope          = "app-namespace/namespace"
+      requires_aks   = true
+      description    = "The student views and manages the app's objects in its namespace only."
+    }
     aks-identity-operator-kubelet = {
       identity    = "aks-control-plane"
       role        = "Managed Identity Operator"
@@ -137,11 +147,25 @@ locals {
   # AKS is only created when "Deploy AKS" is ticked (see _envcommon/aks.hcl).
   # Billed every hour it exists, so destroy it when done.
   aks = {
-    kubernetes_version = "1.36"              # minor version; AKS applies patches
-    sku_tier           = "Free"              # no uptime SLA, fine for dev
-    node_vm_size       = "Standard_D2als_v7" # 2 vCPU, 4 GB; quota allows 10 vCPUs
-    node_min_count     = 1
-    node_max_count     = 1  # no scaling up: caps the cost
-    zones              = [] # one machine: zones would add nothing
+    kubernetes_version = "1.36" # minor version; AKS applies patches
+    sku_tier           = "Free" # no uptime SLA, fine for dev
+
+    # SYSTEM pool: Kubernetes' own pods only. Arm64, 2 vCPU, 4 GB, about $0.087
+    # an hour. (The spec's Standard_D2pls_v5 isn't offered to this subscription;
+    # v7 is the same shape, with a quota of 10 vCPUs.)
+    node_vm_size    = "Standard_D2pls_v7"
+    node_count      = 1 # fixed, no autoscaler: caps the cost
+    os_disk_size_gb = 30
+    zones           = [] # one machine per pool: zones would add nothing
+
+    # USER pools for the app. The key is the pool's name and its folder name in
+    # aks-node-pools/. Regular VMs, not Spot, so Azure never takes them back.
+    node_pools = {
+      apppool = {
+        vm_size         = "Standard_D2pls_v7" # Arm64: images must be linux/arm64
+        node_count      = 1
+        os_disk_size_gb = 30
+      }
+    }
   }
 }

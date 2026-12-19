@@ -147,11 +147,25 @@ locals {
   # AKS is only created when "Deploy AKS" is ticked (see _envcommon/aks.hcl).
   # Billed every hour it exists, so destroy it when done.
   aks = {
-    kubernetes_version = "1.36"              # minor version; AKS applies patches
-    sku_tier           = "Standard"          # uptime SLA, about $73/month extra
-    node_vm_size       = "Standard_D2als_v7" # 2 vCPU, 4 GB; quota allows 10 vCPUs
-    node_min_count     = 2                   # two machines, in different zones
-    node_max_count     = 3                   # 2 vCPUs each: dev 2 + prod 6 = 8 of the 10 vCPU quota
-    zones              = ["2", "3"]          # zones where Standard_D2als_v7 is offered
+    kubernetes_version = "1.36"     # minor version; AKS applies patches
+    sku_tier           = "Standard" # uptime SLA, about $73/month extra
+
+    # SYSTEM pool: Kubernetes' own pods only. Arm64, 2 vCPU, 4 GB, the same CPU
+    # type as dev because prod runs the exact image tested there.
+    node_vm_size    = "Standard_D2pls_v7"
+    node_count      = 1 # fixed, no autoscaler: caps the cost
+    os_disk_size_gb = 30
+    zones           = ["1", "2"] # zones where Standard_D2pls_v7 is offered
+
+    # USER pools for the app (see dev/env.hcl). Two machines, in different zones.
+    # Quota: dev 4 + prod 6 vCPUs = all 10, so node upgrades (which need an extra
+    # machine) can't run while both clusters exist.
+    node_pools = {
+      apppool = {
+        vm_size         = "Standard_D2pls_v7"
+        node_count      = 2
+        os_disk_size_gb = 30
+      }
+    }
   }
 }
