@@ -3,7 +3,24 @@
 The real Azure environments, built with Terragrunt from the versioned modules in
 [terraform-azure-modules](https://github.com/Espinoza1285ORG/terraform-azure-modules).
 
-See [docs/architecture.md](docs/architecture.md) for how the resources fit together.
+See [docs/architecture.md](docs/architecture.md) for a diagram of all four
+repositories and how the resources fit together.
+
+## Technologies and prerequisites
+
+Terraform, Terragrunt, GitHub Actions with OIDC, and Azure (AKS, ACR, networking,
+managed identities, Blob Storage for state).
+
+To run the workflows you need only:
+
+- write access to this repository, and a reviewer for `prod` runs
+- the one-time [bootstrap](#bootstrap-one-time-by-hand): state storage, pipeline
+  identities and the GitHub environments with their `AZURE_*` secrets
+- enough vCPU quota in East US 2: dev uses 4 and prod 6. Upgrades need 2 spare
+  vCPUs per node pool being upgraded
+
+Nothing needs to be installed on a laptop, and nobody signs in to Azure to
+deploy. See [Bootstrap](#bootstrap-one-time-by-hand) for how the pipeline signs in.
 
 ## Layout
 
@@ -24,8 +41,7 @@ See [docs/architecture.md](docs/architecture.md) for how the resources fit toget
 
 `prod/` has the same units and recipes, with its own `env.hcl`: VNet
 `10.20.0.0/16`, a route that drops traffic to dev, and AKS with 1 system
-and 2 app machines in zones 1 and 2 on the Standard tier. Prod is defined in code and planned, but
-only created when needed. It runs only from `main`, and every run waits for a
+and 2 app machines in zones 1 and 2 on the Standard tier. Prod runs only from `main`, and every run waits for a
 required reviewer. Prod's `app-deployer` also gets AcrPull on the **dev**
 registry (`acr/app-deployer-acr-pull-dev`), so it can promote tested images; the
 dev registry must exist first.
@@ -33,7 +49,7 @@ dev registry must exist first.
 ## Deploying
 
 Azure resources are created only by GitHub Actions, never from a laptop. In the
-**Actions** tab there are two workflows, each with its own **Run workflow** button:
+**Actions** tab there are three workflows, each with its own **Run workflow** button:
 
 | Workflow | Does |
 |---|---|
@@ -48,15 +64,45 @@ Azure resources are created only by GitHub Actions, never from a laptop. In the
 | Directory | Folder inside the environment, e.g. `resource-group`, or `.` for all of it |
 
 **Deploy AKS** (apply only) is off by default, and apply then skips AKS. Tick
-it only when you need the cluster, and destroy `aks` when you are done:
-AKS is billed every hour it exists. To remove only the cluster, run destroy
-three times, in this order: `app-namespace`, `aks-node-pools`, `aks`. The registry
-can be handled the same way with directory `acr`.
+it only when you need the cluster, and [destroy it](#destroying-safely) when you
+are done: AKS is billed every hour it exists.
 
 Run plan and read it before running apply: apply makes a fresh plan and carries
 it out without stopping for confirmation. Both call
 [github-reusable-workflows](https://github.com/Espinoza1285ORG/github-reusable-workflows),
 which rejects invalid choices before anything signs in to Azure.
+
+## Destroying safely
+
+1. In python-demo-app, set the repository variable `DEPLOY_TO_AKS` to `false`, so
+   a merge doesn't try to deploy to a cluster that is gone.
+2. Run **Terragrunt destroy** three times per environment, waiting for each to
+   finish, with these directories in this order: `app-namespace`,
+   `aks-node-pools`, `aks`. Type the target exactly to confirm, e.g. `dev/aks`.
+3. Check in the Azure portal that the cluster and its `MC_...` resource group are gone.
+
+Deleting the namespace also deletes the app and its public IP. This stops almost
+all of the cost. The registry (`acr`, about $0.17 a day) can go the same way, but
+**its images are deleted with it**. Networks, identities and roles are free and
+can stay. Never delete `rg-tfstate-eus2`: without the state, Terraform no longer
+knows what it created.
+
+## Troubleshooting
+
+Start with the failed run: Actions > the run > the red step, and look for the
+first `Error:`. Fix the cause with a pull request, then run plan again. Units that
+already succeeded are kept, so apply continues where it stopped.
+
+| Problem | Cause | Fix |
+|---|---|---|
+| A VM size isn't available, or its quota is 0 (`Standard_D2pls_v5` here) | Not every size is offered to every subscription | Check with `az vm list-skus --location eastus2 --size Standard_D2pls --all -o table`. We use the same shape in v7 |
+| Not enough vCPU quota | Both clusters together use all 10 vCPUs of the default limit | Portal > Quotas > Compute: raise Total Regional vCPUs **and** the VM family |
+| `LocationRequired` on the managed namespace | The module didn't send a location | Modules v0.2.1 |
+| The namespace's CPU limit is rejected | Azure only accepts millicores | `cpu_limit = "1000m"` in `env.hcl`, not `"1"` |
+| `AnotherOperationInProgress` (409) | Azure is still changing the same network | Nothing: Terragrunt waits 20 seconds and tries again, up to 5 times |
+| A rerun fails with an error you already fixed | The pull request was approved but not merged, so `main` still has the old code | Merge it, then check the commit shown in the run |
+| Azure sign-in fails | The job's OIDC subject doesn't match the federated credential | These repositories use GitHub's immutable subject format, which includes ID numbers. Run `./bootstrap/oidc-setup.sh --check` |
+| `kubectl get nodes` is `Forbidden` | Expected: the student's role covers only the app's namespace in dev | `az aks nodepool list` shows the node pools |
 
 ## Governance
 
