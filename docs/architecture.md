@@ -7,7 +7,48 @@ Dev and prod are built from the same code with different values
 ([`dev/env.hcl`](../dev/env.hcl), [`prod/env.hcl`](../prod/env.hcl)). Both are
 defined in code; only what is needed is kept running, to keep costs low.
 
-## 1. The big picture
+## The four repositories
+
+```mermaid
+flowchart TB
+    modules["terraform-azure-modules<br/>Terraform blueprints"]
+    live["terraform-azure-live<br/>dev and prod settings"]
+    shared["github-reusable-workflows<br/>shared pipeline steps"]
+    app["python-demo-app<br/>app code and Kubernetes files"]
+
+    modules -->|"pinned release"| live
+    shared -->|"pinned release"| live
+    shared -->|"pinned release"| app
+
+    live --> infra["GitHub Actions<br/>plan / apply / destroy"]
+    app --> cd["GitHub Actions<br/>test, build, scan, push, deploy"]
+    app --> promote["GitHub Actions<br/>Promote to prod (approval)"]
+
+    subgraph azure["Azure (sign-in with OIDC, no passwords)"]
+        state[("Terraform state")]
+        subgraph devenv["dev"]
+            devacr["ACR dev"] -->|"pull image"| devaks["AKS dev"]
+        end
+        subgraph prodenv["prod"]
+            prodacr["ACR prod"] -->|"pull image"| prodaks["AKS prod"]
+        end
+    end
+
+    infra -->|"read and write"| state
+    infra -->|"create"| devenv
+    infra -->|"create, after approval"| prodenv
+    cd -->|"push image"| devacr
+    cd -->|"deploy and check"| devaks
+    devacr -->|"same image, same digest"| prodacr
+    promote -->|"copy image"| prodacr
+    promote -->|"deploy and check"| prodaks
+```
+
+An infrastructure change goes through terraform-azure-live; an app change goes
+through python-demo-app. They meet in ACR and AKS: the first creates them, the
+second uses them.
+
+## 1. The big picture: infrastructure
 
 ```mermaid
 flowchart LR
@@ -159,20 +200,15 @@ List prices in eastus2:
 
 | Resource | Cost while it exists | Kept running? |
 |---|---|---|
-| Resource group, VNet, subnets, NSGs, routes, identities, roles | Free | Dev: yes. Prod: defined, not applied |
-| ACR Basic | About $0.17 a day | Only while working on the app; destroy it when idle |
-| AKS | About $0.087 an hour per machine (dev has 2), plus load balancer, public IPs and disks; Standard tier adds about $0.10 an hour | Only for the presentation, then destroyed |
+| Resource group, VNet, subnets, NSGs, routes, identities, roles | Free | Yes |
+| ACR Basic | About $0.17 a day per registry | Only while working on the app; destroy it when idle |
+| AKS | About $0.087 an hour per machine (dev has 2, prod 3), plus load balancer, public IPs and disks; Standard tier adds about $0.10 an hour | Only for the presentation, then destroyed |
 | State storage | Cents per month | Always (created once by hand) |
 
 **Deploy AKS** is off by default, so an apply skips AKS unless someone ticks it.
 
 ## 7. Planned changes
 
-- **App pipeline (Sections 9 and 10):** an `app-deployer` identity per
-  environment, trusted only by python-demo-app's matching GitHub environment.
-  It has AcrPush on its own registry (prod also AcrPull on the dev registry, to
-  promote images) and, while AKS exists, AKS Namespace User and AKS RBAC Writer
-  on the `python-demo-app` managed namespace only.
 - **Private endpoints:** the subnet module doesn't yet let NSGs apply to private
   endpoints (`private_endpoint_network_policies`). A module update is needed
   before adding one.
