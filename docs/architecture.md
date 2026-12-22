@@ -165,9 +165,11 @@ sequenceDiagram
 ```
 
 The dev and prod pipeline identities each have Contributor on the subscription,
-access only to their own state container, and permission to assign only six
-roles: Network Contributor, AcrPull and Managed Identity Operator (for AKS), and
-AcrPush, AKS Namespace User and AKS RBAC Writer (for the app pipeline). Prod runs
+access only to their own state container, and permission to assign only seven
+roles: Network Contributor, AcrPull and Managed Identity Operator (for AKS),
+AcrPush, AKS Namespace User and AKS RBAC Writer (for the app pipeline), and AKS
+RBAC Cluster Admin (for the student and the pipeline itself, to install tools
+with Helm). Prod runs
 only from `main` and needs a reviewer's approval.
 
 ## 5. Build order

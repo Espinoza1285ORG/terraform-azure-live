@@ -17,6 +17,9 @@
 #     when that list changes)
 #   - Storage Blob Data Contributor on that environment's state container only
 #   - the AZURE_* secrets in the GitHub environment
+#   - two GitHub environment variables, so no object ID is written in the repo:
+#     INFRA_PRINCIPAL_ID (this identity) and STUDENT_PRINCIPAL_ID (the person
+#     running this script). Terraform uses them to grant AKS Cluster Admin.
 set -euo pipefail
 
 SUBSCRIPTION_NAME="Espinoza-test"
@@ -28,6 +31,8 @@ ENVIRONMENTS=(dev prod)
 #   - AKS needs: Network Contributor, AcrPull, Managed Identity Operator
 #   - the python-demo-app pipeline needs: AcrPush (push images), and on the app's
 #     managed namespace only: AKS Namespace User (sign in) + AKS RBAC Writer (deploy)
+#   - Phase 2: AKS RBAC Cluster Admin on the cluster, for the student and for this
+#     pipeline (Helm needs cluster-wide rights to install ArgoCD)
 ASSIGNABLE_ROLES=(
   "Network Contributor"
   "AcrPull"
@@ -35,6 +40,7 @@ ASSIGNABLE_ROLES=(
   "AcrPush"
   "Azure Kubernetes Service Namespace User"
   "Azure Kubernetes Service RBAC Writer"
+  "Azure Kubernetes Service RBAC Cluster Admin"
 )
 ISSUER="https://token.actions.githubusercontent.com"
 AUDIENCE="api://AzureADTokenExchange"
@@ -68,6 +74,9 @@ TENANT_ID=$(az account show --subscription "$SUBSCRIPTION_NAME" --query tenantId
 [[ "$(az account show --query id -o tsv)" == "$SUBSCRIPTION_ID" ]] \
   || die "the active subscription is not $SUBSCRIPTION_NAME. Run: az account set --subscription $SUBSCRIPTION_NAME"
 SUB_SCOPE="/subscriptions/$SUBSCRIPTION_ID"
+# The person running this script is the student who gets AKS Cluster Admin.
+STUDENT_OID=$(az ad signed-in-user show --query id -o tsv 2>/dev/null) \
+  || die "sign in with your own user account (az login), not a service principal."
 
 STATE_ACCOUNT_ID=$(az storage account show --name "$STATE_ACCOUNT" --resource-group "$STATE_RESOURCE_GROUP" --query id -o tsv)
 
@@ -112,8 +121,11 @@ for env in "${ENVIRONMENTS[@]}"; do
   echo "   Contributor   whole subscription"
   echo "   RBAC Admin    whole subscription, only for: $(IFS=,; echo "${ASSIGNABLE_ROLES[*]}")"
   echo "   Blob Data     container tfstate-$env only"
-  echo "   GitHub        AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID secrets"
+  echo "   GitHub        AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID secrets;"
+  echo "                 INFRA_PRINCIPAL_ID and STUDENT_PRINCIPAL_ID variables"
 done
+echo
+echo "Student (you): $(az ad signed-in-user show --query displayName -o tsv)"
 echo
 echo "Cost: free. No client secret is created."
 
@@ -183,6 +195,9 @@ for env in "${ENVIRONMENTS[@]}"; do
   printf '%s' "$app_id" | gh secret set AZURE_CLIENT_ID --env "$env" --repo "$GITHUB_REPO"
   printf '%s' "$TENANT_ID" | gh secret set AZURE_TENANT_ID --env "$env" --repo "$GITHUB_REPO"
   printf '%s' "$SUBSCRIPTION_ID" | gh secret set AZURE_SUBSCRIPTION_ID --env "$env" --repo "$GITHUB_REPO"
+  # Object IDs for role assignments. Not secret, but kept out of the public repo.
+  gh variable set INFRA_PRINCIPAL_ID --env "$env" --repo "$GITHUB_REPO" --body "$sp_oid"
+  gh variable set STUDENT_PRINCIPAL_ID --env "$env" --repo "$GITHUB_REPO" --body "$STUDENT_OID"
 done
 
 echo
