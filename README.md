@@ -159,11 +159,14 @@ signs in with. A person sets these up once:
 |---|---|
 | Federated credential | Only jobs of this repo in its own GitHub environment |
 | Contributor | Subscription |
-| Role Based Access Control Administrator | Subscription, limited by a condition to assigning Network Contributor, AcrPull, Managed Identity Operator (for AKS), and AcrPush, AKS Namespace User, AKS RBAC Writer (for the app pipeline) |
+| Role Based Access Control Administrator | Subscription, limited by a condition to assigning Network Contributor, AcrPull, Managed Identity Operator (for AKS), and AcrPush, AKS Namespace User, AKS RBAC Writer (for the app pipeline), and AKS RBAC Cluster Admin (for the student and this pipeline) |
 | Storage Blob Data Contributor | Its own state container only |
 
 GitHub environments `dev` and `prod` hold `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`
-and `AZURE_SUBSCRIPTION_ID`. `prod` allows only `main` and requires approval.
+and `AZURE_SUBSCRIPTION_ID` as secrets, and `INFRA_PRINCIPAL_ID` (the
+pipeline identity) and `STUDENT_PRINCIPAL_ID` (the person who ran the script) as
+variables, so no object ID is written in this public repo. `prod` allows only
+`main` and requires approval.
 
 **Known limit:** dev and prod share one subscription, so each identity's
 Contributor role also covers the other environment's resources. Separate
