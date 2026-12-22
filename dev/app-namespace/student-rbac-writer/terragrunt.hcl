@@ -3,5 +3,5 @@ include "root" {
 }
 
 include "recipe" {
-  path = "${dirname(find_in_parent_folders("root.hcl"))}/_envcommon/role-assignment-user.hcl"
+  path = "${dirname(find_in_parent_folders("root.hcl"))}/_envcommon/role-assignment-principal.hcl"
 }

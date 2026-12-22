@@ -110,15 +110,35 @@ locals {
       requires_aks = true
       description  = "The app pipeline creates and updates the app's objects in its namespace only."
     }
-    # A person, for the demo: lets the student run kubectl on the app's namespace
-    # (Azure's Owner role gives no access inside Kubernetes). An object ID is an
-    # identifier, not a secret.
+    # A person: lets the student run kubectl on the app's namespace (Azure's
+    # Owner role gives no access inside Kubernetes). principal_env names the
+    # GitHub environment variable that holds the object ID, so it isn't in Git.
     student-rbac-writer = {
-      user_object_id = "03e458df-c2f0-4ddd-a2a2-3dc3c2a2ec27"
+      principal_env  = "STUDENT_PRINCIPAL_ID"
+      principal_type = "User"
       role           = "Azure Kubernetes Service RBAC Writer"
       scope          = "app-namespace/namespace"
       requires_aks   = true
       description    = "The student views and manages the app's objects in its namespace only."
+    }
+    # Phase 2: admin inside the whole cluster, for the student (kubectl get
+    # nodes, secrets, port-forward to the dashboards) and for this pipeline
+    # (Helm installs ArgoCD, which needs cluster-wide objects).
+    student-aks-cluster-admin = {
+      principal_env  = "STUDENT_PRINCIPAL_ID"
+      principal_type = "User"
+      role           = "Azure Kubernetes Service RBAC Cluster Admin"
+      scope          = "aks"
+      requires_aks   = true
+      description    = "The student administers everything inside the dev cluster."
+    }
+    pipeline-aks-cluster-admin = {
+      principal_env  = "INFRA_PRINCIPAL_ID"
+      principal_type = "ServicePrincipal"
+      role           = "Azure Kubernetes Service RBAC Cluster Admin"
+      scope          = "aks"
+      requires_aks   = true
+      description    = "The infrastructure pipeline installs cluster tools with Helm."
     }
     aks-identity-operator-kubelet = {
       identity    = "aks-control-plane"
@@ -138,6 +158,30 @@ locals {
       cpu_limit      = "1000m" # one core; Azure only accepts millicores here
       memory_request = "512Mi"
       memory_limit   = "1Gi"
+    }
+  }
+
+  # Phase 2 tools, installed with Helm only while AKS exists ("Deploy AKS").
+  # The folder name under platform/ picks the entry. Every chart version is
+  # exact, and each unit's settings are in its values.yaml.
+  #   argocd       ArgoCD itself, small: one copy of each part, no Dex or
+  #                notifications
+  #   argocd-apps  one "root" Application that tells ArgoCD to install
+  #                everything in gitops/dev of this repo (GitOps)
+  platform = {
+    argocd = {
+      repository    = "https://argoproj.github.io/argo-helm"
+      chart         = "argo-cd"
+      chart_version = "10.20.12" # ArgoCD v3.6.6
+      namespace     = "argocd"
+      after         = []
+    }
+    argocd-apps = {
+      repository    = "https://argoproj.github.io/argo-helm"
+      chart         = "argocd-apps"
+      chart_version = "2.0.10"
+      namespace     = "argocd"
+      after         = ["platform/argocd"] # needs ArgoCD's Application type
     }
   }
 

@@ -1,0 +1,18 @@
+# The "app of apps": one root Application that makes ArgoCD install every
+# Application file in gitops/dev of this repository. To add or change a tool,
+# change a file there through a pull request; ArgoCD applies it after the merge.
+applications:
+  root:
+    namespace: argocd
+    project: default
+    source:
+      repoURL: https://github.com/Espinoza1285ORG/terraform-azure-live.git
+      targetRevision: main
+      path: gitops/dev
+    destination:
+      server: https://kubernetes.default.svc
+      namespace: argocd
+    syncPolicy:
+      automated:
+        prune: true     # a file removed from gitops/dev removes its app
+        selfHeal: true  # changes made by hand are undone
