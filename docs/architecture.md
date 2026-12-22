@@ -209,7 +209,33 @@ List prices in eastus2:
 
 **Deploy AKS** is off by default, so an apply skips AKS unless someone ticks it.
 
-## 7. Planned changes
+## 7. Platform tools in dev (Phase 2)
+
+```mermaid
+flowchart LR
+    tf["Terragrunt apply<br/>(Deploy AKS)"] -->|Helm| argocd["ArgoCD<br/>namespace argocd"]
+    tf -->|Helm| root["Root Application"]
+    root -->|reads| git["gitops/dev in this repo"]
+    argocd -->|installs from Git| mon["monitoring namespace:<br/>Prometheus, Loki, Alloy, Grafana"]
+    argocd -.->|view only| app["python-demo-app"]
+    alloy["Alloy"] -->|pod logs| loki["Loki"]
+    graf["Grafana"] --> prom["Prometheus"]
+    graf --> loki
+```
+
+| Piece | Why |
+|---|---|
+| **Cluster Admin** for the student and the pipeline | The student administers the cluster. Helm needs cluster-wide rights to install ArgoCD, which the app pipeline deliberately doesn't have |
+| **ArgoCD** (Helm, from Terraform) | Shows every app in one place, and installs tools from Git (GitOps) |
+| **Root Application** (`argocd-apps`) | Points ArgoCD at `gitops/dev`; merging a file there installs it |
+| **Prometheus, Loki, Alloy, Grafana** (ArgoCD) | Metrics, logs, log collection and dashboards. One copy each, short retention, no disks |
+| **python-demo-app in ArgoCD** | View only: CD keeps deploying it, by digest and with its Secret |
+
+Everything runs on the existing `apppool` node: no new nodes, no public IPs,
+so the cost doesn't change. The screens are reached with `kubectl
+port-forward`. Destroy `platform` before the cluster.
+
+## 8. Planned changes
 
 - **Private endpoints:** the subnet module doesn't yet let NSGs apply to private
   endpoints (`private_endpoint_network_policies`). A module update is needed

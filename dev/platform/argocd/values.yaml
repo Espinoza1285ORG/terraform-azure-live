@@ -1,0 +1,36 @@
+# ArgoCD, as small as possible: one copy of each part, and no extra features.
+# Open it with: kubectl port-forward -n argocd svc/argocd-server 8080:443
+# User admin; the password is generated in the cluster (see README).
+
+# Not needed for a demo: Dex (single sign-on) and notifications.
+dex:
+  enabled: false
+notifications:
+  enabled: false
+
+# Small requests, so everything fits next to the app on one node. The memory
+# limits stop one part from using up the node.
+controller:
+  replicas: 1
+  resources:
+    requests: { cpu: 50m, memory: 192Mi }
+    limits: { memory: 512Mi }
+server:
+  replicas: 1
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 256Mi }
+repoServer:
+  replicas: 1
+  resources:
+    requests: { cpu: 20m, memory: 96Mi }
+    limits: { memory: 384Mi }
+applicationSet:
+  replicas: 1
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
+redis:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }

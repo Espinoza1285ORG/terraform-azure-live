@@ -1,6 +1,10 @@
-# Recipe for a role assignment to a PERSON instead of a managed identity: the
-# entry in env.hcl holds their Entra ID object ID (user_object_id).
-# The folder name picks the entry in env.hcl's role_assignments.
+# Recipe for a role assignment to a principal that isn't one of this repo's
+# managed identities: the student, or this pipeline's own identity.
+#
+# Its object ID comes from a GitHub environment variable named in env.hcl
+# (principal_env), so no object ID is written in this public repo.
+# bootstrap/oidc-setup.sh sets the variables, and the Terragrunt workflows pass
+# them to Terragrunt. The folder name picks the entry in env.hcl's role_assignments.
 locals {
   common  = read_terragrunt_config(find_in_parent_folders("common.hcl")).locals
   env     = read_terragrunt_config(find_in_parent_folders("env.hcl")).locals
@@ -8,10 +12,14 @@ locals {
 
   key        = basename(get_terragrunt_dir())
   assignment = local.env.role_assignments[local.key]
+
+  # Empty when the variable isn't set. The module then stops with a clear error,
+  # because principal_id must be a GUID.
+  principal_id = get_env(local.assignment.principal_env, "")
 }
 
-# Assignments on something inside AKS (requires_aks = true in env.hcl) can only
-# exist while AKS does, so they follow the same "Deploy AKS" switch.
+# Assignments on AKS or something inside it (requires_aks = true in env.hcl) can
+# only exist while AKS does, so they follow the same "Deploy AKS" switch.
 feature "deploy_aks" {
   default = false
 }
@@ -38,7 +46,7 @@ dependency "scope" {
 inputs = {
   scope                = dependency.scope.outputs.id
   role_definition_name = local.assignment.role
-  principal_id         = local.assignment.user_object_id
-  principal_type       = "User"
+  principal_id         = local.principal_id
+  principal_type       = local.assignment.principal_type
   description          = local.assignment.description
 }

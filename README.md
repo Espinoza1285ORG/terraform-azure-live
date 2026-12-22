@@ -16,6 +16,9 @@ To run the workflows you need only:
 - write access to this repository, and a reviewer for `prod` runs
 - the one-time [bootstrap](#bootstrap-one-time-by-hand): state storage, pipeline
   identities and the GitHub environments with their `AZURE_*` secrets
+- GitHub environment variables `INFRA_PRINCIPAL_ID` and `STUDENT_PRINCIPAL_ID`
+  (set by the bootstrap script): the object IDs that get Cluster Admin, kept out
+  of this repo
 - enough vCPU quota in East US 2: dev uses 4 and prod 6. Upgrades need 2 spare
   vCPUs per node pool being upgraded
 
@@ -38,6 +41,9 @@ deploy. See [Bootstrap](#bootstrap-one-time-by-hand) for how the pipeline signs 
 | `dev/aks/` | AKS cluster and its system-only node pool. Only created when **Deploy AKS** is ticked |
 | `dev/aks-node-pools/apppool/` | The node pool that runs the app. Only created when **Deploy AKS** is ticked |
 | `dev/app-namespace/` | The app's AKS managed namespace, the app pipeline's two roles on it (sign in, deploy), and the student's role to use `kubectl` there. Only created when **Deploy AKS** is ticked |
+| `dev/role-assignments/*-aks-cluster-admin` | Cluster Admin on the dev cluster for the student and for this pipeline (Helm needs it). Only with **Deploy AKS** |
+| `dev/platform/` | Tools installed with Helm: `argocd` and `argocd-apps` (the root Application). Only with **Deploy AKS** |
+| `gitops/dev/` | What ArgoCD installs from Git: Prometheus, Loki, Alloy, Grafana, and a view-only python-demo-app. See [its README](gitops/dev/README.md) |
 
 `prod/` has the same units and recipes, with its own `env.hcl`: VNet
 `10.20.0.0/16`, a route that drops traffic to dev, and AKS with 1 system
@@ -76,9 +82,12 @@ which rejects invalid choices before anything signs in to Azure.
 
 1. In python-demo-app, set the repository variable `DEPLOY_TO_AKS` to `false`, so
    a merge doesn't try to deploy to a cluster that is gone.
-2. Run **Terragrunt destroy** three times per environment, waiting for each to
-   finish, with these directories in this order: `app-namespace`,
-   `aks-node-pools`, `aks`. Type the target exactly to confirm, e.g. `dev/aks`.
+2. Run **Terragrunt destroy** once per directory, waiting for each to finish, in
+   this order: `platform` (dev only), `role-assignments/student-aks-cluster-admin`
+   and `role-assignments/pipeline-aks-cluster-admin` (dev only), then
+   `app-namespace`, `aks-node-pools`, `aks`. Type the target exactly to confirm,
+   e.g. `dev/aks`. Helm needs the pipeline's Cluster Admin role to uninstall, so
+   `platform` goes first.
 3. Check in the Azure portal that the cluster and its `MC_...` resource group are gone.
 
 Deleting the namespace also deletes the app and its public IP. This stops almost
@@ -102,7 +111,40 @@ already succeeded are kept, so apply continues where it stopped.
 | `AnotherOperationInProgress` (409) | Azure is still changing the same network | Nothing: Terragrunt waits 20 seconds and tries again, up to 5 times |
 | A rerun fails with an error you already fixed | The pull request was approved but not merged, so `main` still has the old code | Merge it, then check the commit shown in the run |
 | Azure sign-in fails | The job's OIDC subject doesn't match the federated credential | These repositories use GitHub's immutable subject format, which includes ID numbers. Run `./bootstrap/oidc-setup.sh --check` |
-| `kubectl get nodes` is `Forbidden` | Expected: the student's role covers only the app's namespace in dev | `az aks nodepool list` shows the node pools |
+| `kubectl get nodes` is `Forbidden` | The student-aks-cluster-admin role doesn't exist yet, or your kubeconfig is old | Apply with **Deploy AKS**, then run `az aks get-credentials` again (see [Platform tools](#platform-tools-dev)) |
+| Helm says `Forbidden` on the first apply | Azure takes a few minutes to pass a new role on to the cluster | Wait 5 minutes and run apply again |
+| Plan fails in `platform/` with the cluster not found | The Helm units read the cluster to sign in, so they can't plan while AKS doesn't exist | Expected after AKS is destroyed |
+
+## Platform tools (dev)
+
+Terraform installs only ArgoCD. ArgoCD then installs everything in
+[`gitops/dev`](gitops/dev/README.md) from Git, so its screen shows every app in
+the cluster. No public IPs are added: open the screens with a tunnel from your
+laptop.
+
+```bash
+az aks get-credentials -g rg-espinoza-dev-eus2 -n aks-espinoza-dev-eus2 --overwrite-existing
+kubelogin convert-kubeconfig -l azurecli
+
+kubectl get nodes
+kubectl get applications -n argocd
+kubectl get pods -n monitoring
+
+# ArgoCD: https://localhost:8080 (self-signed certificate), user admin
+kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
+kubectl port-forward -n argocd svc/argocd-server 8080:443
+
+# Grafana: http://localhost:3000, user admin
+kubectl -n monitoring get secret grafana -o jsonpath='{.data.admin-password}' | base64 -d; echo
+kubectl port-forward -n monitoring svc/grafana 3000:80
+```
+
+The passwords are generated inside the cluster and never stored in Git. In
+Grafana, **Explore → Loki** with `{namespace="python-demo-app"}` shows the app's
+logs, and **Explore → Prometheus** shows node and pod metrics.
+
+**First apply:** the pipeline's Cluster Admin role must exist before Helm can
+install, so apply `role-assignments` first (with Deploy AKS), then `.`.
 
 ## Governance
 

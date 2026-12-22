@@ -1,0 +1,27 @@
+# VIEW ONLY. ArgoCD shows the app and compares it with Git, but never changes
+# it: there is no automated sync, and nobody should press Sync.
+# python-demo-app's CD pipeline deploys it, with the image pinned by digest and
+# a Secret it creates at deploy time. Those two differ from Git on purpose, so
+# they are ignored.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: python-demo-app
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Espinoza1285ORG/python-demo-app.git
+    targetRevision: main
+    path: k8s/overlays/dev
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: python-demo-app
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: python-demo-app
+      jsonPointers:
+        - /spec/template/spec/containers/0/image
+        - /spec/template/spec/containers/0/envFrom
+  # No syncPolicy: ArgoCD never deploys or deletes anything here.
