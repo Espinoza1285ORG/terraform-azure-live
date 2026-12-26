@@ -33,6 +33,15 @@ spec:
           replicas: 1
           persistence:
             enabled: false
+          # With persistence off the chart mounts nothing at /var/loki, and the
+          # container's disk is read-only, so Loki can't start. Give it a
+          # temporary folder instead (deleted with the pod; fine for a demo).
+          extraVolumes:
+            - name: data
+              emptyDir: {}
+          extraVolumeMounts:
+            - name: data
+              mountPath: /var/loki
           resources:
             requests: { cpu: 50m, memory: 256Mi }
             limits: { memory: 768Mi }
