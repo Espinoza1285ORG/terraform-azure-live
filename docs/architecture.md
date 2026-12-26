@@ -217,7 +217,7 @@ flowchart LR
     tf["Terragrunt apply<br/>(Deploy AKS)"] -->|Helm| argocd["ArgoCD<br/>namespace argocd"]
     tf -->|Helm| root["Root Application"]
     root -->|reads| git["gitops/dev in this repo"]
-    argocd -->|installs from Git| mon["monitoring namespace:<br/>Prometheus, Loki, Alloy, Grafana"]
+    argocd -->|installs from Git| mon["monitoring namespace on obspool:<br/>kube-prometheus-stack, Loki, Alloy"]
     argocd -.->|view only| app["python-demo-app"]
     alloy["Alloy"] -->|pod logs| loki["Loki"]
     graf["Grafana"] --> prom["Prometheus"]
@@ -229,7 +229,7 @@ flowchart LR
 | **Cluster Admin** for the student and the pipeline | The student administers the cluster. Helm needs cluster-wide rights to install ArgoCD, which the app pipeline deliberately doesn't have |
 | **ArgoCD** (Helm, from Terraform) | Shows every app in one place, and installs tools from Git (GitOps) |
 | **Root Application** (`argocd-apps`) | Points ArgoCD at `gitops/dev`; merging a file there installs it |
-| **Prometheus, Loki, Alloy, Grafana** (ArgoCD) | Metrics, logs, log collection and dashboards. One copy each, short retention, no disks |
+| **kube-prometheus-stack, Loki, Alloy** (ArgoCD) | Metrics with alert rules (Prometheus, Alertmanager), dashboards (Grafana), logs (Loki) and log collection (Alloy). One copy each, short retention, no disks |
 | **python-demo-app in ArgoCD** | View only: CD keeps deploying it, by digest and with its Secret |
 
 The tools run on their own `obspool` node (Phase 2b): about $2.20 a day more,
