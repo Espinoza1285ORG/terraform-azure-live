@@ -1,0 +1,22 @@
+# Our settings for the prometheus chart 31.3.1, used by gitops/dev/prometheus.yaml.
+# Every key here overrides the chart's own default values.yaml; anything not
+# set keeps the chart default.
+alertmanager:
+  enabled: false
+prometheus-pushgateway:
+  enabled: false
+server:
+  retention: 1d
+  persistentVolume:
+    enabled: false # temporary storage: no disk to pay for
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 768Mi }
+kube-state-metrics:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
+prometheus-node-exporter:
+  resources:
+    requests: { cpu: 10m, memory: 24Mi }
+    limits: { memory: 64Mi }

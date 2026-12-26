@@ -6,35 +6,25 @@ kind: Application
 metadata:
   name: grafana
   namespace: argocd
+  # Deleting this Application also deletes what it installed.
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
 spec:
   project: default
-  source:
+  # Two sources: the official Helm chart, and this repo for our values file
+  # ($values = the source with ref: values).
+  sources:
     # The chart moved from grafana/helm-charts to grafana-community in 2026.
-    repoURL: https://grafana-community.github.io/helm-charts
-    chart: grafana
-    targetRevision: 15.5.1 # Grafana 13.4.0
-    helm:
-      valuesObject:
-        testFramework:
-          enabled: false
-        persistence:
-          enabled: false # settings made in the UI are lost on restart
-        resources:
-          requests: { cpu: 20m, memory: 96Mi }
-          limits: { memory: 384Mi }
-        datasources:
-          datasources.yaml:
-            apiVersion: 1
-            datasources:
-              - name: Prometheus
-                type: prometheus
-                url: http://prometheus-server.monitoring.svc
-                access: proxy
-                isDefault: true
-              - name: Loki
-                type: loki
-                url: http://loki.monitoring.svc:3100
-                access: proxy
+    - repoURL: https://grafana-community.github.io/helm-charts
+      chart: grafana
+      targetRevision: 15.5.1 # Grafana 13.4.0
+      helm:
+        releaseName: grafana
+        valueFiles:
+          - $values/gitops/dev/values/grafana.yaml
+    - repoURL: https://github.com/Espinoza1285ORG/terraform-azure-live.git
+      targetRevision: main
+      ref: values
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring
