@@ -113,6 +113,7 @@ flowchart TB
 | **Role** AcrPull on the ACR | Permission for the kubelet identity | Lets AKS download images, and nothing more. This is how AKS pulls **without registry admin credentials** | | Kubelet identity, ACR |
 | **AKS** `aks-espinoza-<env>-eus2` | Managed Kubernetes, with a `system` node pool | Runs Kubernetes' own pods and manages the app's | Load balancer, ACR, Entra ID | Subnet, both identities, all four roles |
 | **Node pool** `apppool` | A separate group of AKS machines | Runs the app's containers | Load balancer, ACR | AKS, subnet |
+| **Node pool** `obspool` (dev) | One more AKS machine, labeled and tainted `workload=observability` | Runs only the monitoring tools, so they can't crowd out the app | Nothing new | AKS, subnet |
 | **Identity** `id-app-deployer-espinoza-<env>-eus2` | Identity for python-demo-app's pipeline, no password | Pushes images and deploys the app. Only python-demo-app jobs in the matching GitHub environment can sign in as it (federated credential) | GitHub Actions (OIDC), ACR, AKS | Resource group |
 | **Role** AcrPush on the registry (prod also AcrPull on the dev registry) | Permission for `app-deployer` | Push images; prod copies tested images from dev without rebuilding | | ACR, identity |
 | **Managed namespace** `python-demo-app` | Kubernetes namespace created as an Azure resource, only with Deploy AKS | Where the app runs. Restricted Pod Security, CPU/memory quota. Lets the pipeline deploy without cluster-wide rights | AKS | AKS |
@@ -135,7 +136,7 @@ no access to what runs inside Kubernetes.
 | CPU type | Arm64 | Low-cost spec. The app image must be built for `linux/arm64` |
 | VM size | v7, not the spec's `Standard_D2pls_v5` | v5 isn't offered to this subscription (quota 0). v7 is the same shape: 2 vCPU, 4 GB |
 | Price model | Regular, not Spot | Azure can take Spot machines back at any time, which would stop the app |
-| Dev | 1 system + 1 app machine, Free tier, no zones | Low-cost working cluster |
+| Dev | 1 system + 1 app + 1 observability machine, Free tier, no zones | Low-cost working cluster |
 | Prod | 1 system + 2 app machines, Standard tier, zones 1 and 2 | The app survives one app machine failing, with an uptime SLA |
 
 ## 4. How the pieces communicate
@@ -231,8 +232,9 @@ flowchart LR
 | **Prometheus, Loki, Alloy, Grafana** (ArgoCD) | Metrics, logs, log collection and dashboards. One copy each, short retention, no disks |
 | **python-demo-app in ArgoCD** | View only: CD keeps deploying it, by digest and with its Secret |
 
-Everything runs on the existing `apppool` node: no new nodes, no public IPs,
-so the cost doesn't change. The screens are reached with `kubectl
+The tools run on their own `obspool` node (Phase 2b): about $2.20 a day more,
+no public IPs. Each tool asks for that node with a `nodeSelector` and is let
+past its taint with a `toleration`; node-exporter runs on every node. The screens are reached with `kubectl
 port-forward`. Destroy `platform` before the cluster.
 
 ## 8. Planned changes

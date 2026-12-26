@@ -210,6 +210,16 @@ locals {
         node_count      = 1
         os_disk_size_gb = 30
       }
+      # Only the monitoring tools (Phase 2b). Pods need BOTH the nodeSelector
+      # workload=observability (go only here) and a toleration for the taint
+      # (allowed in). DaemonSets like node-exporter tolerate it and run here too.
+      obspool = {
+        vm_size         = "Standard_D2pls_v7" # Arm64
+        node_count      = 1
+        os_disk_size_gb = 30
+        node_labels     = { workload = "observability" }
+        node_taints     = ["workload=observability:NoSchedule"]
+      }
     }
   }
 }
