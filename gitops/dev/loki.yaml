@@ -5,55 +5,24 @@ kind: Application
 metadata:
   name: loki
   namespace: argocd
+  # Deleting this Application also deletes what it installed.
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
 spec:
   project: default
-  source:
-    repoURL: https://grafana.github.io/helm-charts
-    chart: loki
-    targetRevision: 7.7.0 # Loki 3.6.20
-    helm:
-      valuesObject:
-        deploymentMode: SingleBinary
-        loki:
-          auth_enabled: false # one tenant, reachable only inside the cluster
-          commonConfig:
-            replication_factor: 1
-          storage:
-            type: filesystem
-          schemaConfig:
-            configs:
-              - from: "2026-01-01"
-                store: tsdb
-                object_store: filesystem
-                schema: v13
-                index: { prefix: loki_index_, period: 24h }
-          limits_config:
-            retention_period: 24h
-        singleBinary:
-          replicas: 1
-          persistence:
-            enabled: false
-          # With persistence off the chart mounts nothing at /var/loki, and the
-          # container's disk is read-only, so Loki can't start. Give it a
-          # temporary folder instead (deleted with the pod; fine for a demo).
-          extraVolumes:
-            - name: data
-              emptyDir: {}
-          extraVolumeMounts:
-            - name: data
-              mountPath: /var/loki
-          resources:
-            requests: { cpu: 50m, memory: 256Mi }
-            limits: { memory: 768Mi }
-        # The other ways of running Loki are off.
-        read: { replicas: 0 }
-        write: { replicas: 0 }
-        backend: { replicas: 0 }
-        chunksCache: { enabled: false }
-        resultsCache: { enabled: false }
-        gateway: { enabled: false } # Grafana talks to Loki directly
-        lokiCanary: { enabled: false }
-        test: { enabled: false }
+  # Two sources: the official Helm chart, and this repo for our values file
+  # ($values = the source with ref: values).
+  sources:
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: loki
+      targetRevision: 7.7.0 # Loki 3.6.20
+      helm:
+        releaseName: loki
+        valueFiles:
+          - $values/gitops/dev/values/loki.yaml
+    - repoURL: https://github.com/Espinoza1285ORG/terraform-azure-live.git
+      targetRevision: main
+      ref: values
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring

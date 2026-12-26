@@ -5,59 +5,24 @@ kind: Application
 metadata:
   name: alloy
   namespace: argocd
+  # Deleting this Application also deletes what it installed.
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
 spec:
   project: default
-  source:
-    repoURL: https://grafana.github.io/helm-charts
-    chart: alloy
-    targetRevision: 1.17.0 # Alloy v1.23.0
-    helm:
-      valuesObject:
-        # One copy is enough: it reads logs through the API, not from the node's disk.
-        controller:
-          type: deployment
-          replicas: 1
-        alloy:
-          resources:
-            requests: { cpu: 20m, memory: 64Mi }
-            limits: { memory: 256Mi }
-          configMap:
-            content: |
-              discovery.kubernetes "pods" {
-                role = "pod"
-              }
-
-              // Labels to search by in Grafana, e.g. {namespace="python-demo-app"}
-              discovery.relabel "pods" {
-                targets = discovery.kubernetes.pods.targets
-                rule {
-                  source_labels = ["__meta_kubernetes_namespace"]
-                  target_label  = "namespace"
-                }
-                rule {
-                  source_labels = ["__meta_kubernetes_pod_name"]
-                  target_label  = "pod"
-                }
-                rule {
-                  source_labels = ["__meta_kubernetes_pod_container_name"]
-                  target_label  = "container"
-                }
-                rule {
-                  source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
-                  target_label  = "app"
-                }
-              }
-
-              loki.source.kubernetes "pods" {
-                targets    = discovery.relabel.pods.output
-                forward_to = [loki.write.default.receiver]
-              }
-
-              loki.write "default" {
-                endpoint {
-                  url = "http://loki.monitoring.svc:3100/loki/api/v1/push"
-                }
-              }
+  # Two sources: the official Helm chart, and this repo for our values file
+  # ($values = the source with ref: values).
+  sources:
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: alloy
+      targetRevision: 1.17.0 # Alloy v1.23.0
+      helm:
+        releaseName: alloy
+        valueFiles:
+          - $values/gitops/dev/values/alloy.yaml
+    - repoURL: https://github.com/Espinoza1285ORG/terraform-azure-live.git
+      targetRevision: main
+      ref: values
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring
