@@ -44,7 +44,7 @@ deploy. See [Bootstrap](#bootstrap-one-time-by-hand) for how the pipeline signs 
 | `dev/app-namespace/` | The app's AKS managed namespace, the app pipeline's two roles on it (sign in, deploy), and the student's role to use `kubectl` there. Only created when **Deploy AKS** is ticked |
 | `dev/role-assignments/*-aks-cluster-admin` | Cluster Admin on the dev cluster for the student and for this pipeline (Helm needs it). Only with **Deploy AKS** |
 | `dev/platform/` | Tools installed with Helm: `argocd` and `argocd-apps` (the root Application). Only with **Deploy AKS** |
-| `gitops/dev/` | What ArgoCD installs from Git: Prometheus, Loki, Alloy, Grafana, and a view-only python-demo-app. See [its README](gitops/dev/README.md) |
+| `gitops/dev/` | What ArgoCD installs from Git: kube-prometheus-stack (Prometheus, Alertmanager, Grafana), Loki, Alloy, and a view-only python-demo-app. See [its README](gitops/dev/README.md) |
 
 `prod/` has the same units and recipes, with its own `env.hcl`: VNet
 `10.20.0.0/16`, a route that drops traffic to dev, and AKS with 1 system
@@ -136,13 +136,18 @@ kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.pas
 kubectl port-forward -n argocd svc/argocd-server 8080:443
 
 # Grafana: http://localhost:3000, user admin
-kubectl -n monitoring get secret grafana -o jsonpath='{.data.admin-password}' | base64 -d; echo
-kubectl port-forward -n monitoring svc/grafana 3000:80
+kubectl -n monitoring get secret kps-grafana -o jsonpath='{.data.admin-password}' | base64 -d; echo
+kubectl port-forward -n monitoring svc/kps-grafana 3000:80
 ```
 
 The passwords are generated inside the cluster and never stored in Git. In
 Grafana, **Explore → Loki** with `{namespace="python-demo-app"}` shows the app's
-logs, and **Explore → Prometheus** shows node and pod metrics.
+logs, **Explore → Prometheus** shows metrics, and **Dashboards** has the
+chart's ready-made Kubernetes dashboards. The **Watchdog** alert is always
+firing on purpose: it proves the alert pipeline works.
+
+The monitoring pods run only on `obspool` (nodeSelector + toleration);
+`kubectl get pods -n monitoring -o wide` shows the node of each.
 
 **First apply:** the pipeline's Cluster Admin role must exist before Helm can
 install, so apply `role-assignments` first (with Deploy AKS), then `.`.

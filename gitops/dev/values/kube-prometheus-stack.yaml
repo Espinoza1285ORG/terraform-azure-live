@@ -1,0 +1,148 @@
+# Our settings for the kube-prometheus-stack chart 96.10.0, used by
+# gitops/dev/kube-prometheus-stack.yaml. Every key here overrides the chart's
+# own default values.yaml; anything not set keeps the chart default.
+#
+# PLACEMENT: every Deployment/StatefulSet here runs on the observability node
+# pool (aks-node-pools/obspool), using two Kubernetes features together:
+#   nodeSelector  workload=observability            -> may ONLY go to that pool
+#   toleration    workload=observability:NoSchedule -> is ALLOWED past its taint
+# node-exporter is a DaemonSet: it runs on EVERY node (it tolerates all
+# NoSchedule taints by default), because it reports each node's own metrics.
+#
+# SIZE: small for a 2 vCPU / 4 GiB node: 1 day of metrics in temporary
+# storage (no disks), one copy of everything, small requests.
+
+# Short names: kps-grafana, kps-prometheus, kps-alertmanager, kps-operator.
+fullnameOverride: kps
+
+# --- AKS hides its control plane: don't scrape what we can't reach ---------
+# Without this, these targets show as down and their alerts fire forever.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
+# AKS with Cilium has no kube-proxy.
+kubeProxy:
+  enabled: false
+
+defaultRules:
+  rules:
+    etcd: false
+    kubeControllerManager: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    kubeProxy: false
+    windows: false
+
+# --- Prometheus Operator: turns Prometheus/Alertmanager objects into pods ----
+prometheusOperator:
+  nodeSelector:
+    workload: observability
+  tolerations:
+    - key: workload
+      operator: Equal
+      value: observability
+      effect: NoSchedule
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 192Mi }
+  # The one-time job that creates the operator's webhook certificate.
+  admissionWebhooks:
+    patch:
+      nodeSelector:
+        workload: observability
+      tolerations:
+        - key: workload
+          operator: Equal
+          value: observability
+          effect: NoSchedule
+
+# --- Prometheus ---------------------------------------------------------------
+prometheus:
+  prometheusSpec:
+    retention: 1d
+    # No storageSpec: temporary storage (emptyDir), deleted with the pod.
+    # Pick up every ServiceMonitor/PodMonitor/rule in the cluster, not only
+    # the ones this chart labels (the usual real-world setting).
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    nodeSelector:
+      workload: observability
+    tolerations:
+      - key: workload
+        operator: Equal
+        value: observability
+        effect: NoSchedule
+    resources:
+      requests: { cpu: 100m, memory: 384Mi }
+      limits: { memory: 1Gi }
+
+# --- Alertmanager (receives the alerts; no notification channel set up) -------
+alertmanager:
+  alertmanagerSpec:
+    retention: 24h
+    nodeSelector:
+      workload: observability
+    tolerations:
+      - key: workload
+        operator: Equal
+        value: observability
+        effect: NoSchedule
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+      limits: { memory: 96Mi }
+
+# --- Grafana (subchart) ---------------------------------------------------------
+grafana:
+  # The admin password is generated in the cluster (Secret kps-grafana) and
+  # kept after the first install (see ignoreDifferences in the Application).
+  persistence:
+    enabled: false
+  testFramework:
+    enabled: false
+  nodeSelector:
+    workload: observability
+  tolerations:
+    - key: workload
+      operator: Equal
+      value: observability
+      effect: NoSchedule
+  resources:
+    requests: { cpu: 20m, memory: 128Mi }
+    limits: { memory: 512Mi }
+  # Containers next to Grafana that load the chart's dashboards and sources.
+  sidecar:
+    resources:
+      requests: { cpu: 10m, memory: 48Mi }
+      limits: { memory: 128Mi }
+  # Prometheus and Alertmanager are added by the chart; Loki is ours.
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      uid: loki
+      url: http://loki.monitoring.svc:3100
+      access: proxy
+
+# --- kube-state-metrics (subchart): Kubernetes objects as metrics -----------
+kube-state-metrics:
+  nodeSelector:
+    workload: observability
+  tolerations:
+    - key: workload
+      operator: Equal
+      value: observability
+      effect: NoSchedule
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+# --- node-exporter (subchart): a DaemonSet, one pod on EVERY node -----------
+# No nodeSelector on purpose. Its default toleration (any NoSchedule taint)
+# lets it onto the system pool (CriticalAddonsOnly) and obspool too.
+prometheus-node-exporter:
+  resources:
+    requests: { cpu: 10m, memory: 16Mi }
+    limits: { memory: 48Mi }
