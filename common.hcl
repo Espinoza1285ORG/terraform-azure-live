@@ -7,7 +7,7 @@ locals {
   # Every unit takes its module from this repo, pinned to a release. Changing
   # the version here is what upgrades the environments.
   modules_source  = "git::https://github.com/Espinoza1285ORG/terraform-azure-modules.git"
-  modules_version = "v0.3.0"
+  modules_version = "v0.4.0"
 
   # GitHub Actions sign-in (OIDC). Azure trusts a job only if its token's
   # subject matches exactly. These repos use GitHub's immutable subject format,

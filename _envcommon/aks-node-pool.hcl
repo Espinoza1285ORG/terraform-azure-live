@@ -54,6 +54,11 @@ inputs = {
   os_disk_size_gb    = local.pool.os_disk_size_gb
   zones              = local.env.aks.zones
 
+  # Optional. A label lets pods ask for this pool (nodeSelector); a taint keeps
+  # out every pod that doesn't tolerate it. Pools without them get none.
+  node_labels = try(local.pool.node_labels, {})
+  node_taints = try(local.pool.node_taints, [])
+
   # The module adds managed_by = "terraform" itself.
   tags = {
     project     = local.common.project
